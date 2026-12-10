@@ -27,7 +27,7 @@ cd weather-site
 
 也可以直接打开 `index.html`（file:// 可用），中文地级市由内置索引保证；极少数冷门地名会跟随浏览器语言。
 
-## 部署到 GitHub Pages（纯静态）
+## 部署到 GitHub Pages（纯静态，部分网络可能无法访问）
 
 1. 新建一个公开仓库（例如 `global-weather`）。
 2. 上传文件到仓库根目录（二选一）：
@@ -37,6 +37,22 @@ cd weather-site
 4. 一两分钟后访问 `https://你的用户名.github.io/仓库名/`。
 
 纯静态模式说明：中国地级市中文名由内置索引保证；全球城市以 Open-Meteo 中文结果为主，个别冷门地名可能显示英文。需要最全的中文地名时用下面的 Vercel 方案。
+
+## 部署到 Cloudflare Pages / Netlify（推荐，国内网络更稳）
+
+> GitHub Pages 在国内部分网络可能打不开（github.io 连接超时）。此时用下面两家，免费且能从本仓库直接导入。
+
+仓库里已经放好两个平台的代理函数，导入后自动生效，路由都是 `/api/photon`：
+
+- Cloudflare Pages：`functions/api/photon.js`
+- Netlify：`netlify/functions/photon.mjs` + `netlify.toml`
+
+步骤：
+
+1. 用 GitHub 账号登录 [Cloudflare](https://dash.cloudflare.com/) 或 [Netlify](https://app.netlify.com/)。
+2. Cloudflare：Workers & Pages → Create → Pages → Connect to Git → 选本仓库 → 直接部署。
+   Netlify：Add new site → Import an existing project → GitHub → 选本仓库 → Deploy。
+3. 完成后访问 `https://项目名.pages.dev` 或 `https://项目名.netlify.app`。
 
 ## 部署到 Vercel（带地名代理，地名最全）
 
