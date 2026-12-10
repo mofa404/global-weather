@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<title>全球天气 · 实时预报</title>
+<link rel="stylesheet" href="styles.css?v=20261211c" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon">🌍</span> 全球天气</div>
+    <button id="unitToggle" class="unit-toggle" type="button" aria-label="切换温度单位">°C</button>
+  </header>
+
+  <main class="container">
+    <section class="search-wrap" aria-label="城市搜索">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" autocomplete="off" spellcheck="false"
+               placeholder="搜索城市 / 小城镇，或输入「纬度,经度」"
+               aria-label="搜索城市" />
+        <button id="geoBtn" class="geo-btn" type="button" title="使用我的位置" aria-label="使用我的位置">📍</button>
+      </div>
+      <ul id="suggestions" class="suggestions" hidden></ul>
+      <div id="recent" class="recent" hidden></div>
+    </section>
+
+    <div id="errorBar" class="error-bar" hidden></div>
+
+    <section id="weather" class="weather" hidden>
+      <article class="current-card" id="currentCard">
+        <div class="current-head">
+          <div>
+            <h1 id="placeName" class="place-name"></h1>
+            <p id="placeMeta" class="place-meta"></p>
+          </div>
+          <div id="currentIcon" class="current-icon" aria-hidden="true">☀️</div>
+        </div>
+        <div class="current-main">
+          <div id="currentTemp" class="current-temp"></div>
+          <div class="current-side">
+            <div id="currentDesc" class="current-desc"></div>
+            <div id="currentFeels" class="current-feels"></div>
+          </div>
+        </div>
+        <div class="current-meta">
+          <div class="meta-item"><span class="meta-label">湿度</span><span id="metaHumidity" class="meta-value"></span></div>
+          <div class="meta-item"><span class="meta-label">风速</span><span id="metaWind" class="meta-value"></span></div>
+          <div class="meta-item"><span class="meta-label">降水</span><span id="metaPrecip" class="meta-value"></span></div>
+          <div class="meta-item"><span class="meta-label">日出/日落</span><span id="metaSun" class="meta-value"></span></div>
+        </div>
+      </article>
+
+      <section class="panel" aria-label="未来 24 小时">
+        <div class="panel-head">
+          <h2>未来 24 小时</h2>
+          <div class="legend">
+            <span class="legend-dot temp"></span>气温
+            <span class="legend-dot rain"></span>降水概率
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="hourlyChart" role="img" aria-label="未来 24 小时气温与降水概率曲线"></canvas>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="未来 7 天">
+        <div class="panel-head"><h2>未来 7 天</h2></div>
+        <ul id="dailyList" class="daily-list"></ul>
+      </section>
+
+      <p class="credit">数据来源：Open-Meteo 全球网格 · 任意坐标均可查 · 免费，无需 API Key</p>
+    </section>
+  </main>
+
+  <script>
+/* 中国地级市中文索引（预生成） */
+window.CN_CITIES = [{"n":"安庆市","s":"安徽省","q":"安庆","lat":30.5136,"lon":117.0472},{"n":"蚌埠市","s":"安徽省","q":"蚌埠","lat":32.9408,"lon":117.3608},{"n":"亳州市","s":"安徽省","q":"亳州","lat":33.8772,"lon":115.7703},{"n":"池州市","s":"安徽省","q":"池州","lat":30.6613,"lon":117.4778},{"n":"滁州市","s":"安徽省","q":"滁州","lat":32.3219,"lon":118.2978},{"n":"阜阳市","s":"安徽省","q":"阜阳","lat":32.9,"lon":115.8167},{"n":"合肥市","s":"安徽省","q":"合肥","lat":31.8639,"lon":117.2808},{"n":"淮北市","s":"安徽省","q":"淮北","lat":33.9744,"lon":116.7917},{"n":"淮南市","s":"安徽省","q":"淮南","lat":32.5867,"lon":117.013},{"n":"黄山市","s":"安徽省","q":"黄山","lat":29.7114,"lon":118.3125},{"n":"六安市","s":"安徽省","q":"六安","lat":31.7356,"lon":116.5169},{"n":"马鞍山市","s":"安徽省","q":"马鞍山","lat":31.6866,"lon":118.5048},{"n":"宿州市","s":"安徽省","q":"宿州","lat":33.6361,"lon":116.9789},{"n":"铜陵市","s":"安徽省","q":"铜陵","lat":30.95,"lon":117.7833},{"n":"芜湖市","s":"安徽省","q":"芜湖","lat":31.1463,"lon":118.5647},{"n":"宣城市","s":"安徽省","q":"宣城","lat":30.9413,"lon":118.754},{"n":"北京市","s":"北京市","q":"北京","lat":39.9075,"lon":116.3972},{"n":"重庆市","s":"重庆市","q":"重庆","lat":29.5603,"lon":106.5577},{"n":"福州市","s":"福建省","q":"福州","lat":26.0771,"lon":119.2915},{"n":"龙岩市","s":"福建省","q":"龙岩","lat":25.0749,"lon":117.0178},{"n":"南平市","s":"福建省","q":"南平","lat":26.645,"lon":118.1736},{"n":"宁德市","s":"福建省","q":"宁德","lat":26.6617,"lon":119.5228},{"n":"莆田市","s":"福建省","q":"莆田","lat":25.4394,"lon":119.0103},{"n":"泉州市","s":"福建省","q":"泉州","lat":24.9139,"lon":118.5858},{"n":"三明市","s":"福建省","q":"三明","lat":26.2486,"lon":117.6186},{"n":"厦门市","s":"福建省","q":"厦门","lat":24.4798,"lon":118.0819},{"n":"漳州市","s":"福建省","q":"漳州","lat":24.5133,"lon":117.6556},{"n":"白银市","s":"甘肃省","q":"白银","lat":36.547,"lon":104.1702},{"n":"定西市","s":"甘肃省","q":"定西","lat":35.5709,"lon":104.623},{"n":"甘南藏族自治州","s":"甘肃省","q":"甘南","lat":34.3972,"lon":102.7099},{"n":"嘉峪关市","s":"甘肃省","q":"嘉峪关","lat":39.8112,"lon":98.2862},{"n":"金昌市","s":"甘肃省","q":"金昌","lat":38.5006,"lon":102.1938},{"n":"酒泉市","s":"甘肃省","q":"酒泉","lat":39.7432,"lon":98.5174},{"n":"兰州市","s":"甘肃省","q":"兰州","lat":36.057,"lon":103.8399},{"n":"临夏回族自治州","s":"甘肃省","q":"临夏","lat":35.7003,"lon":103.2791},{"n":"陇南市","s":"甘肃省","q":"陇南","lat":33.5364,"lon":105.3514},{"n":"平凉市","s":"甘肃省","q":"平凉","lat":35.5392,"lon":106.6861},{"n":"庆阳市","s":"甘肃省","q":"庆阳","lat":35.7098,"lon":107.6445},{"n":"天水市","s":"甘肃省","q":"天水","lat":34.5795,"lon":105.7424},{"n":"武威市","s":"甘肃省","q":"武威","lat":37.9267,"lon":102.632},{"n":"张掖市","s":"甘肃省","q":"张掖","lat":38.9342,"lon":100.4517},{"n":"潮州市","s":"广东省","q":"潮州","lat":23.654,"lon":116.6226},{"n":"东莞市","s":"广东省","q":"东莞","lat":20.3001,"lon":109.99},{"n":"佛山市","s":"广东省","q":"佛山","lat":23.0268,"lon":113.1315},{"n":"广州市","s":"广东省","q":"广州","lat":23.1167,"lon":113.25},{"n":"河源市","s":"广东省","q":"河源","lat":23.7333,"lon":114.6833},{"n":"惠州市","s":"广东省","q":"惠州","lat":23.1115,"lon":114.4152},{"n":"江门市","s":"广东省","q":"江门","lat":22.5833,"lon":113.0833},{"n":"揭阳市","s":"广东省","q":"揭阳","lat":23.5418,"lon":116.3658},{"n":"茂名市","s":"广东省","q":"茂名","lat":21.6663,"lon":110.9136},{"n":"梅州市","s":"广东省","q":"梅州","lat":24.2886,"lon":116.1177},{"n":"清远市","s":"广东省","q":"清远","lat":23.7,"lon":113.0333},{"n":"汕头市","s":"广东省","q":"汕头","lat":23.3549,"lon":116.6788},{"n":"汕尾市","s":"广东省","q":"汕尾","lat":22.782,"lon":115.3475},{"n":"韶关市","s":"广东省","q":"韶关","lat":24.8,"lon":113.5833},{"n":"深圳市","s":"广东省","q":"深圳","lat":22.5455,"lon":114.0683},{"n":"阳江市","s":"广东省","q":"阳江","lat":24.2117,"lon":114.7977},{"n":"云浮市","s":"广东省","q":"云浮","lat":22.9279,"lon":112.0381},{"n":"湛江市","s":"广东省","q":"湛江","lat":21.2339,"lon":110.3875},{"n":"肇庆市","s":"广东省","q":"肇庆","lat":23.0489,"lon":112.4609},{"n":"中山市","s":"广东省","q":"中山","lat":22.5231,"lon":113.3791},{"n":"珠海市","s":"广东省","q":"珠海","lat":22.2769,"lon":113.5678},{"n":"百色市","s":"广西壮族自治区","q":"百色","lat":23.9054,"lon":106.6149},{"n":"北海市","s":"广西壮族自治区","q":"北海","lat":21.4835,"lon":109.1155},{"n":"崇左市","s":"广西壮族自治区","q":"崇左","lat":22.3816,"lon":107.3683},{"n":"防城港市","s":"广西壮族自治区","q":"防城港","lat":21.7694,"lon":108.3566},{"n":"贵港市","s":"广西壮族自治区","q":"贵港","lat":23.116,"lon":109.5947},{"n":"桂林市","s":"广西壮族自治区","q":"桂林","lat":25.2802,"lon":110.2964},{"n":"河池市","s":"广西壮族自治区","q":"河池","lat":24.7169,"lon":107.8857},{"n":"贺州市","s":"广西壮族自治区","q":"贺州","lat":24.4036,"lon":111.5667},{"n":"来宾市","s":"广西壮族自治区","q":"来宾","lat":23.7474,"lon":109.2222},{"n":"柳州市","s":"广西壮族自治区","q":"柳州","lat":24.324,"lon":109.407},{"n":"南宁市","s":"广西壮族自治区","q":"南宁","lat":22.8167,"lon":108.3167},{"n":"钦州市","s":"广西壮族自治区","q":"钦州","lat":21.9825,"lon":108.6506},{"n":"梧州市","s":"广西壮族自治区","q":"梧州","lat":23.4805,"lon":111.2885},{"n":"玉林市","s":"广西壮族自治区","q":"玉林","lat":22.6554,"lon":110.1782},{"n":"安顺市","s":"贵州省","q":"安顺","lat":26.25,"lon":105.9333},{"n":"毕节市","s":"贵州省","q":"毕节","lat":27.3019,"lon":105.2863},{"n":"贵阳市","s":"贵州省","q":"贵阳","lat":26.5833,"lon":106.7167},{"n":"六盘水市","s":"贵州省","q":"六盘水","lat":26.5944,"lon":104.8333},{"n":"黔东南苗族侗族自治州","s":"贵州省","q":"黔东南","lat":26.5871,"lon":107.9787},{"n":"黔南布依族苗族自治州","s":"贵州省","q":"黔南","lat":26.257,"lon":107.518},{"n":"黔西南布依族苗族自治州","s":"贵州省","q":"黔西南","lat":25.0925,"lon":104.9019},{"n":"铜仁市","s":"贵州省","q":"铜仁","lat":27.7345,"lon":109.185},{"n":"遵义市","s":"贵州省","q":"遵义","lat":27.6867,"lon":106.9072},{"n":"儋州市","s":"海南省","q":"儋州","lat":19.5689,"lon":109.4044},{"n":"海口市","s":"海南省","q":"海口","lat":20.0342,"lon":110.3465},{"n":"三沙市","s":"海南省","q":"三沙","lat":16.8322,"lon":112.3339},{"n":"三亚市","s":"海南省","q":"三亚","lat":18.2543,"lon":109.5095},{"n":"保定市","s":"河北省","q":"保定","lat":38.8729,"lon":115.4625},{"n":"沧州市","s":"河北省","q":"沧州","lat":38.3112,"lon":116.8533},{"n":"承德市","s":"河北省","q":"承德","lat":40.9519,"lon":117.9588},{"n":"邯郸市","s":"河北省","q":"邯郸","lat":36.61,"lon":114.4876},{"n":"衡水市","s":"河北省","q":"衡水","lat":37.7391,"lon":115.6835},{"n":"廊坊市","s":"河北省","q":"廊坊","lat":39.5208,"lon":116.7147},{"n":"秦皇岛市","s":"河北省","q":"秦皇岛","lat":39.941,"lon":119.5894},{"n":"石家庄市","s":"河北省","q":"石家庄","lat":38.0414,"lon":114.4786},{"n":"唐山市","s":"河北省","q":"唐山","lat":39.6438,"lon":118.1832},{"n":"邢台市","s":"河北省","q":"邢台","lat":37.0622,"lon":114.4927},{"n":"张家口市","s":"河北省","q":"张家口","lat":40.7834,"lon":114.8714},{"n":"安阳市","s":"河南省","q":"安阳","lat":36.2313,"lon":114.0691},{"n":"鹤壁市","s":"河南省","q":"鹤壁","lat":35.7323,"lon":114.2862},{"n":"焦作市","s":"河南省","q":"焦作","lat":35.2392,"lon":113.2391},{"n":"开封市","s":"河南省","q":"开封","lat":34.7986,"lon":114.3074},{"n":"洛阳市","s":"河南省","q":"洛阳","lat":34.6735,"lon":112.4368},{"n":"漯河市","s":"河南省","q":"漯河","lat":33.5742,"lon":114.0326},{"n":"南阳市","s":"河南省","q":"南阳","lat":33.0052,"lon":112.5466},{"n":"平顶山市","s":"河南省","q":"平顶山","lat":33.7309,"lon":113.3155},{"n":"濮阳市","s":"河南省","q":"濮阳","lat":35.7564,"lon":115.0436},{"n":"三门峡市","s":"河南省","q":"三门峡","lat":34.7808,"lon":111.1929},{"n":"商丘市","s":"河南省","q":"商丘","lat":34.4168,"lon":115.6507},{"n":"新乡市","s":"河南省","q":"新乡","lat":35.3086,"lon":114.0511},{"n":"信阳市","s":"河南省","q":"信阳","lat":32.1462,"lon":114.0852},{"n":"许昌市","s":"河南省","q":"许昌","lat":34.0393,"lon":113.8462},{"n":"郑州市","s":"河南省","q":"郑州","lat":34.7578,"lon":113.6486},{"n":"周口市","s":"河南省","q":"周口","lat":34.8469,"lon":112.5799},{"n":"驻马店市","s":"河南省","q":"驻马店","lat":32.9838,"lon":114.0259},{"n":"大庆市","s":"黑龙江省","q":"大庆","lat":46.5833,"lon":125},{"n":"大兴安岭地区","s":"黑龙江省","q":"大兴安岭","lat":52.3338,"lon":124.7124},{"n":"哈尔滨市","s":"黑龙江省","q":"哈尔滨","lat":45.75,"lon":126.65},{"n":"鹤岗市","s":"黑龙江省","q":"鹤岗","lat":47.3473,"lon":130.2903},{"n":"黑河市","s":"黑龙江省","q":"黑河","lat":45.6296,"lon":132.9223},{"n":"鸡西市","s":"黑龙江省","q":"鸡西","lat":45.2932,"lon":130.9622},{"n":"佳木斯市","s":"黑龙江省","q":"佳木斯","lat":46.7971,"lon":130.3112},{"n":"牡丹江市","s":"黑龙江省","q":"牡丹江","lat":44.548,"lon":129.6259},{"n":"七台河市","s":"黑龙江省","q":"七台河","lat":45.7704,"lon":131.0067},{"n":"齐齐哈尔市","s":"黑龙江省","q":"齐齐哈尔","lat":47.3392,"lon":123.9615},{"n":"双鸭山市","s":"黑龙江省","q":"双鸭山","lat":46.6769,"lon":131.1327},{"n":"绥化市","s":"黑龙江省","q":"绥化","lat":46.6481,"lon":126.9666},{"n":"伊春市","s":"黑龙江省","q":"伊春","lat":47.7214,"lon":128.8753},{"n":"鄂州市","s":"湖北省","q":"鄂州","lat":30.3961,"lon":114.8865},{"n":"恩施土家族苗族自治州","s":"湖北省","q":"恩施","lat":30.3,"lon":109.4833},{"n":"黄冈市","s":"湖北省","q":"黄冈","lat":30.456,"lon":114.8673},{"n":"黄石市","s":"湖北省","q":"黄石","lat":30.2471,"lon":115.0481},{"n":"荆门市","s":"湖北省","q":"荆门","lat":31.0336,"lon":112.2047},{"n":"荆州市","s":"湖北省","q":"荆州","lat":30.3503,"lon":112.1903},{"n":"十堰市","s":"湖北省","q":"十堰","lat":32.6475,"lon":110.7781},{"n":"随州市","s":"湖北省","q":"随州","lat":31.7111,"lon":113.3631},{"n":"武汉市","s":"湖北省","q":"武汉","lat":30.5833,"lon":114.2667},{"n":"咸宁市","s":"湖北省","q":"咸宁","lat":29.8438,"lon":114.3169},{"n":"襄阳市","s":"湖北省","q":"襄阳","lat":32.0422,"lon":112.1448},{"n":"孝感市","s":"湖北省","q":"孝感","lat":30.9269,"lon":113.9222},{"n":"宜昌市","s":"湖北省","q":"宜昌","lat":30.7144,"lon":111.2847},{"n":"常德市","s":"湖南省","q":"常德","lat":29.0321,"lon":111.6984},{"n":"郴州市","s":"湖南省","q":"郴州","lat":25.8,"lon":113.0333},{"n":"衡阳市","s":"湖南省","q":"衡阳","lat":26.8895,"lon":112.6189},{"n":"怀化市","s":"湖南省","q":"怀化","lat":27.5634,"lon":110.004},{"n":"娄底市","s":"湖南省","q":"娄底","lat":27.7344,"lon":111.9944},{"n":"邵阳市","s":"湖南省","q":"邵阳","lat":28.7258,"lon":113.9193},{"n":"湘潭市","s":"湖南省","q":"湘潭","lat":27.85,"lon":112.9},{"n":"湘西土家族苗族自治州","s":"湖南省","q":"湘西","lat":28.712,"lon":109.8068},{"n":"益阳市","s":"湖南省","q":"益阳","lat":28.5562,"lon":112.3498},{"n":"永州市","s":"湖南省","q":"永州","lat":26.4239,"lon":111.6131},{"n":"岳阳市","s":"湖南省","q":"岳阳","lat":29.3678,"lon":113.1202},{"n":"张家界市","s":"湖南省","q":"张家界","lat":29.1294,"lon":110.4783},{"n":"长沙市","s":"湖南省","q":"长沙","lat":28.1987,"lon":112.9709},{"n":"株洲市","s":"湖南省","q":"株洲","lat":27.8333,"lon":113.15},{"n":"白城市","s":"吉林省","q":"白城","lat":45.6175,"lon":122.833},{"n":"白山市","s":"吉林省","q":"白山","lat":41.9385,"lon":126.4197},{"n":"吉林市","s":"吉林省","q":"吉林","lat":43.8465,"lon":126.5608},{"n":"辽源市","s":"吉林省","q":"辽源","lat":42.8854,"lon":125.1367},{"n":"四平市","s":"吉林省","q":"四平","lat":43.1614,"lon":124.3778},{"n":"松原市","s":"吉林省","q":"松原","lat":45.1387,"lon":124.8171},{"n":"通化市","s":"吉林省","q":"通化","lat":41.7197,"lon":125.9264},{"n":"延边朝鲜族自治州","s":"吉林省","q":"延边","lat":43.1,"lon":129.2},{"n":"长春市","s":"吉林省","q":"长春","lat":43.88,"lon":125.3228},{"n":"常州市","s":"江苏省","q":"常州","lat":31.7736,"lon":119.954},{"n":"淮安市","s":"江苏省","q":"淮安","lat":33.5886,"lon":119.0192},{"n":"连云港市","s":"江苏省","q":"连云港","lat":34.5933,"lon":119.2172},{"n":"南京市","s":"江苏省","q":"南京","lat":32.0617,"lon":118.7778},{"n":"南通市","s":"江苏省","q":"南通","lat":32.0303,"lon":120.8747},{"n":"苏州市","s":"江苏省","q":"苏州","lat":31.3041,"lon":120.5954},{"n":"宿迁市","s":"江苏省","q":"宿迁","lat":33.9645,"lon":118.2697},{"n":"泰州市","s":"江苏省","q":"泰州","lat":32.4907,"lon":119.9081},{"n":"无锡市","s":"江苏省","q":"无锡","lat":31.5689,"lon":120.2886},{"n":"徐州市","s":"江苏省","q":"徐州","lat":34.1805,"lon":117.1571},{"n":"盐城市","s":"江苏省","q":"盐城","lat":33.3575,"lon":120.1573},{"n":"扬州市","s":"江苏省","q":"扬州","lat":32.3972,"lon":119.4358},{"n":"镇江市","s":"江苏省","q":"镇江","lat":32.2109,"lon":119.4551},{"n":"抚州市","s":"江西省","q":"抚州","lat":27.96,"lon":116.3333},{"n":"赣州市","s":"江西省","q":"赣州","lat":25.8466,"lon":114.9326},{"n":"吉安市","s":"江西省","q":"吉安","lat":27.1172,"lon":114.9793},{"n":"景德镇市","s":"江西省","q":"景德镇","lat":29.3582,"lon":117.2736},{"n":"九江市","s":"江西省","q":"九江","lat":25.5463,"lon":114.808},{"n":"南昌市","s":"江西省","q":"南昌","lat":28.684,"lon":115.8531},{"n":"萍乡市","s":"江西省","q":"萍乡","lat":27.6167,"lon":113.8535},{"n":"上饶市","s":"江西省","q":"上饶","lat":28.4518,"lon":117.9429},{"n":"新余市","s":"江西省","q":"新余","lat":28.6027,"lon":117.7585},{"n":"宜春市","s":"江西省","q":"宜春","lat":28.3803,"lon":115.0154},{"n":"鹰潭市","s":"江西省","q":"鹰潭","lat":28.2333,"lon":117},{"n":"鞍山市","s":"辽宁省","q":"鞍山","lat":41.1236,"lon":122.99},{"n":"本溪市","s":"辽宁省","q":"本溪","lat":41.2886,"lon":123.765},{"n":"朝阳市","s":"辽宁省","q":"朝阳","lat":41.5703,"lon":120.4586},{"n":"大连市","s":"辽宁省","q":"大连","lat":38.9122,"lon":121.6022},{"n":"丹东市","s":"辽宁省","q":"丹东","lat":40.1292,"lon":124.3947},{"n":"抚顺市","s":"辽宁省","q":"抚顺","lat":41.8867,"lon":123.9436},{"n":"阜新市","s":"辽宁省","q":"阜新","lat":42.0156,"lon":121.6589},{"n":"葫芦岛市","s":"辽宁省","q":"葫芦岛","lat":39.1991,"lon":122.3},{"n":"锦州市","s":"辽宁省","q":"锦州","lat":41.1078,"lon":121.1417},{"n":"辽阳市","s":"辽宁省","q":"辽阳","lat":41.2719,"lon":123.1731},{"n":"盘锦市","s":"辽宁省","q":"盘锦","lat":41.1169,"lon":122.0655},{"n":"沈阳市","s":"辽宁省","q":"沈阳","lat":41.7922,"lon":123.4328},{"n":"铁岭市","s":"辽宁省","q":"铁岭","lat":42.6345,"lon":124.2858},{"n":"营口市","s":"辽宁省","q":"营口","lat":40.6647,"lon":122.2318},{"n":"阿拉善盟","s":"内蒙古自治区","q":"阿拉善","lat":41.0095,"lon":112.8854},{"n":"巴彦淖尔市","s":"内蒙古自治区","q":"巴彦淖尔","lat":40.9264,"lon":107.739},{"n":"包头市","s":"内蒙古自治区","q":"包头","lat":40.6516,"lon":109.8439},{"n":"赤峰市","s":"内蒙古自治区","q":"赤峰","lat":42.2683,"lon":118.9636},{"n":"鄂尔多斯市","s":"内蒙古自治区","q":"鄂尔多斯","lat":39.6086,"lon":109.7816},{"n":"呼和浩特市","s":"内蒙古自治区","q":"呼和浩特","lat":40.8106,"lon":111.6522},{"n":"呼伦贝尔市","s":"内蒙古自治区","q":"呼伦贝尔","lat":49.2114,"lon":119.7558},{"n":"通辽市","s":"内蒙古自治区","q":"通辽","lat":43.6152,"lon":122.2601},{"n":"乌海市","s":"内蒙古自治区","q":"乌海","lat":40.9492,"lon":108.7979},{"n":"乌兰察布市","s":"内蒙古自治区","q":"乌兰察布","lat":40.993,"lon":113.133},{"n":"锡林郭勒盟","s":"内蒙古自治区","q":"锡林郭勒","lat":43.9304,"lon":116.0415},{"n":"兴安盟","s":"内蒙古自治区","q":"兴安","lat":48.6405,"lon":124.0522},{"n":"固原市","s":"宁夏回族自治区","q":"固原","lat":36.0149,"lon":106.2379},{"n":"石嘴山市","s":"宁夏回族自治区","q":"石嘴山","lat":38.9869,"lon":106.3772},{"n":"吴忠市","s":"宁夏回族自治区","q":"吴忠","lat":37.9867,"lon":106.201},{"n":"银川市","s":"宁夏回族自治区","q":"银川","lat":38.4681,"lon":106.2731},{"n":"中卫市","s":"宁夏回族自治区","q":"中卫","lat":37.5113,"lon":105.1907},{"n":"果洛藏族自治州","s":"青海省","q":"果洛","lat":34.1418,"lon":99.5011},{"n":"海北藏族自治州","s":"青海省","q":"海北","lat":37.7192,"lon":100.4566},{"n":"海东市","s":"青海省","q":"海东","lat":36.4727,"lon":102.4085},{"n":"海南藏族自治州","s":"青海省","q":"海南","lat":19.2,"lon":109.6},{"n":"海西蒙古族藏族自治州","s":"青海省","q":"海西","lat":37.0825,"lon":95.4597},{"n":"黄南藏族自治州","s":"青海省","q":"黄南","lat":35.0632,"lon":101.6515},{"n":"西宁市","s":"青海省","q":"西宁","lat":36.6255,"lon":101.7574},{"n":"玉树藏族自治州","s":"青海省","q":"玉树","lat":32.9496,"lon":96.6457},{"n":"滨州市","s":"山东省","q":"滨州","lat":37.3667,"lon":118.0167},{"n":"德州市","s":"山东省","q":"德州","lat":37.4466,"lon":116.3671},{"n":"东营市","s":"山东省","q":"东营","lat":36.1906,"lon":120.0926},{"n":"菏泽市","s":"山东省","q":"菏泽","lat":35.2393,"lon":115.4736},{"n":"济南市","s":"山东省","q":"济南","lat":36.6683,"lon":116.9972},{"n":"济宁市","s":"山东省","q":"济宁","lat":35.405,"lon":116.5814},{"n":"聊城市","s":"山东省","q":"聊城","lat":36.4506,"lon":116.0025},{"n":"临沂市","s":"山东省","q":"临沂","lat":35.0631,"lon":118.3428},{"n":"青岛市","s":"山东省","q":"青岛","lat":36.4886,"lon":120.9884},{"n":"日照市","s":"山东省","q":"日照","lat":35.4141,"lon":119.5291},{"n":"泰安市","s":"山东省","q":"泰安","lat":36.2003,"lon":117.0809},{"n":"威海市","s":"山东省","q":"威海","lat":37.5091,"lon":122.1136},{"n":"潍坊市","s":"山东省","q":"潍坊","lat":36.71,"lon":119.1019},{"n":"烟台市","s":"山东省","q":"烟台","lat":37.4765,"lon":121.4408},{"n":"枣庄市","s":"山东省","q":"枣庄","lat":35.8183,"lon":117.037},{"n":"淄博市","s":"山东省","q":"淄博","lat":36.7906,"lon":118.0633},{"n":"大同市","s":"山西省","q":"大同","lat":40.0936,"lon":113.2914},{"n":"晋城市","s":"山西省","q":"晋城","lat":35.4913,"lon":112.8454},{"n":"晋中市","s":"山西省","q":"晋中","lat":37.6867,"lon":112.7383},{"n":"临汾市","s":"山西省","q":"临汾","lat":36.0889,"lon":111.5189},{"n":"吕梁市","s":"山西省","q":"吕梁","lat":37.6856,"lon":111.3179},{"n":"朔州市","s":"山西省","q":"朔州","lat":39.5927,"lon":112.5413},{"n":"太原市","s":"山西省","q":"太原","lat":37.8694,"lon":112.5603},{"n":"忻州市","s":"山西省","q":"忻州","lat":38.4092,"lon":112.7333},{"n":"阳泉市","s":"山西省","q":"阳泉","lat":37.9292,"lon":111.1335},{"n":"运城市","s":"山西省","q":"运城","lat":35.0276,"lon":111.0021},{"n":"长治市","s":"山西省","q":"长治","lat":36.183,"lon":113.0993},{"n":"安康市","s":"陕西省","q":"安康","lat":32.68,"lon":109.0172},{"n":"宝鸡市","s":"陕西省","q":"宝鸡","lat":34.3725,"lon":107.1645},{"n":"汉中市","s":"陕西省","q":"汉中","lat":33.1711,"lon":107.045},{"n":"商洛市","s":"陕西省","q":"商洛","lat":33.8691,"lon":109.9378},{"n":"铜川市","s":"陕西省","q":"铜川","lat":34.8988,"lon":108.9506},{"n":"渭南市","s":"陕西省","q":"渭南","lat":34.5035,"lon":109.5089},{"n":"西安市","s":"陕西省","q":"西安","lat":34.2583,"lon":108.9286},{"n":"咸阳市","s":"陕西省","q":"咸阳","lat":34.3378,"lon":108.7026},{"n":"延安市","s":"陕西省","q":"延安","lat":36.5989,"lon":109.4917},{"n":"榆林市","s":"陕西省","q":"榆林","lat":34.6778,"lon":108.1278},{"n":"上海市","s":"上海市","q":"上海","lat":31.2222,"lon":121.4581},{"n":"阿坝藏族羌族自治州","s":"四川省","q":"阿坝","lat":32.9059,"lon":101.7062},{"n":"巴中市","s":"四川省","q":"巴中","lat":31.8694,"lon":106.7443},{"n":"成都市","s":"四川省","q":"成都","lat":30.6667,"lon":104.0667},{"n":"达州市","s":"四川省","q":"达州","lat":31.2106,"lon":107.4631},{"n":"德阳市","s":"四川省","q":"德阳","lat":26.8364,"lon":101.429},{"n":"甘孜藏族自治州","s":"四川省","q":"甘孜","lat":31.6274,"lon":99.9941},{"n":"广安市","s":"四川省","q":"广安","lat":30.4593,"lon":106.6287},{"n":"广元市","s":"四川省","q":"广元","lat":32.442,"lon":105.823},{"n":"乐山市","s":"四川省","q":"乐山","lat":29.5623,"lon":103.7639},{"n":"凉山彝族自治州","s":"四川省","q":"凉山","lat":32.0104,"lon":105.3942},{"n":"泸州市","s":"四川省","q":"泸州","lat":28.8903,"lon":105.4257},{"n":"眉山市","s":"四川省","q":"眉山","lat":30.0439,"lon":103.837},{"n":"绵阳市","s":"四川省","q":"绵阳","lat":31.4678,"lon":104.6817},{"n":"南充市","s":"四川省","q":"南充","lat":30.7951,"lon":106.0847},{"n":"内江市","s":"四川省","q":"内江","lat":29.5835,"lon":105.0622},{"n":"攀枝花市","s":"四川省","q":"攀枝花","lat":26.5851,"lon":101.7128},{"n":"遂宁市","s":"四川省","q":"遂宁","lat":30.508,"lon":105.5733},{"n":"雅安市","s":"四川省","q":"雅安","lat":29.9852,"lon":102.999},{"n":"宜宾市","s":"四川省","q":"宜宾","lat":28.7593,"lon":104.6399},{"n":"资阳市","s":"四川省","q":"资阳","lat":30.1237,"lon":104.6478},{"n":"自贡市","s":"四川省","q":"自贡","lat":29.3416,"lon":104.7769},{"n":"天津市","s":"天津市","q":"天津","lat":39.1422,"lon":117.1767},{"n":"阿里地区","s":"西藏自治区","q":"阿里","lat":30.7135,"lon":95.6848},{"n":"昌都市","s":"西藏自治区","q":"昌都","lat":31.1304,"lon":97.1798},{"n":"拉萨市","s":"西藏自治区","q":"拉萨","lat":29.65,"lon":91.1},{"n":"林芝市","s":"西藏自治区","q":"林芝","lat":29.6488,"lon":94.3551},{"n":"那曲市","s":"西藏自治区","q":"那曲","lat":31.4768,"lon":92.0573},{"n":"日喀则市","s":"西藏自治区","q":"日喀则","lat":29.25,"lon":88.8833},{"n":"山南市","s":"西藏自治区","q":"山南","lat":28.5528,"lon":92.3143},{"n":"阿克苏地区","s":"新疆维吾尔自治区","q":"阿克苏","lat":41.1842,"lon":80.2792},{"n":"阿勒泰地区","s":"新疆维吾尔自治区","q":"阿勒泰","lat":47.8505,"lon":88.1329},{"n":"巴音郭楞蒙古自治州","s":"新疆维吾尔自治区","q":"巴音郭楞","lat":39.4956,"lon":87.9791},{"n":"博尔塔拉蒙古自治州","s":"新疆维吾尔自治区","q":"博尔塔拉","lat":44.9048,"lon":82.063},{"n":"昌吉回族自治州","s":"新疆维吾尔自治区","q":"昌吉","lat":44.1658,"lon":87.2201},{"n":"哈密市","s":"新疆维吾尔自治区","q":"哈密","lat":42.8174,"lon":93.5142},{"n":"和田地区","s":"新疆维吾尔自治区","q":"和田","lat":41.2206,"lon":82.7563},{"n":"喀什地区","s":"新疆维吾尔自治区","q":"喀什","lat":39.4672,"lon":75.9868},{"n":"克拉玛依市","s":"新疆维吾尔自治区","q":"克拉玛依","lat":45.5847,"lon":84.8872},{"n":"克孜勒苏柯尔克孜自治州","s":"新疆维吾尔自治区","q":"克孜勒苏","lat":39.876,"lon":76.446},{"n":"塔城地区","s":"新疆维吾尔自治区","q":"塔城","lat":46.7454,"lon":82.9585},{"n":"吐鲁番市","s":"新疆维吾尔自治区","q":"吐鲁番","lat":42.9477,"lon":89.1789},{"n":"乌鲁木齐市","s":"新疆维吾尔自治区","q":"乌鲁木齐","lat":43.801,"lon":87.6005},{"n":"伊犁哈萨克自治州","s":"新疆维吾尔自治区","q":"伊犁","lat":43.9138,"lon":81.3272},{"n":"保山市","s":"云南省","q":"保山","lat":25.1163,"lon":99.1637},{"n":"楚雄彝族自治州","s":"云南省","q":"楚雄","lat":25.0364,"lon":101.5456},{"n":"大理白族自治州","s":"云南省","q":"大理","lat":25.6075,"lon":100.2652},{"n":"德宏傣族景颇族自治州","s":"云南省","q":"德宏","lat":24.4364,"lon":98.585},{"n":"迪庆藏族自治州","s":"云南省","q":"迪庆","lat":27.8223,"lon":99.7018},{"n":"红河哈尼族彝族自治州","s":"云南省","q":"红河","lat":23.3634,"lon":103.3716},{"n":"昆明市","s":"云南省","q":"昆明","lat":25.0389,"lon":102.7183},{"n":"丽江市","s":"云南省","q":"丽江","lat":26.8688,"lon":100.2207},{"n":"临沧市","s":"云南省","q":"临沧","lat":23.8885,"lon":100.0879},{"n":"怒江傈僳族自治州","s":"云南省","q":"怒江","lat":25.8211,"lon":98.8572},{"n":"普洱市","s":"云南省","q":"普洱","lat":28.25,"lon":104.1667},{"n":"曲靖市","s":"云南省","q":"曲靖","lat":25.4833,"lon":103.7833},{"n":"文山壮族苗族自治州","s":"云南省","q":"文山","lat":23.3631,"lon":104.2505},{"n":"西双版纳傣族自治州","s":"云南省","q":"西双版纳","lat":22.0032,"lon":100.8032},{"n":"玉溪市","s":"云南省","q":"玉溪","lat":24.355,"lon":102.5422},{"n":"昭通市","s":"云南省","q":"昭通","lat":27.3167,"lon":103.7167},{"n":"杭州市","s":"浙江省","q":"杭州","lat":30.2936,"lon":120.1614},{"n":"湖州市","s":"浙江省","q":"湖州","lat":30.8943,"lon":120.0851},{"n":"嘉兴市","s":"浙江省","q":"嘉兴","lat":30.7522,"lon":120.75},{"n":"金华市","s":"浙江省","q":"金华","lat":29.1068,"lon":119.6442},{"n":"丽水市","s":"浙江省","q":"丽水","lat":28.4604,"lon":119.9103},{"n":"宁波市","s":"浙江省","q":"宁波","lat":29.8782,"lon":121.5494},{"n":"衢州市","s":"浙江省","q":"衢州","lat":28.9594,"lon":118.8686},{"n":"绍兴市","s":"浙江省","q":"绍兴","lat":30.0024,"lon":120.5786},{"n":"台州市","s":"浙江省","q":"台州","lat":28.6627,"lon":121.4331},{"n":"温州市","s":"浙江省","q":"温州","lat":27.9994,"lon":120.6668},{"n":"舟山市","s":"浙江省","q":"舟山","lat":28.803,"lon":120.1742}];
+
+</script>
+  <script>
+/* 全球天气 · 数据来自 Open-Meteo（免费，无需 Key） */
+(() => {
+  'use strict';
+
+  /* ---------------- 常量 ---------------- */
+  const GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+  const PHOTON_URL = 'https://photon.komoot.io/api/';
+  const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+  const REVERSE_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+
+  const LS_UNIT = 'gwx.unit';
+  const LS_RECENT = 'gwx.recent';
+  const LS_LAST = 'gwx.last';
+  const LS_VERSION = 'gwx.storageVersion';
+  const MAX_RECENT = 6;
+
+  const POPULAR = [
+  { name: "北京", country: "中国", admin1: "北京市", latitude: 39.9042, longitude: 116.4074, timezone: "Asia/Shanghai" },
+  { name: "上海", country: "中国", admin1: "上海市", latitude: 31.2304, longitude: 121.4737, timezone: "Asia/Shanghai" },
+  { name: "东京", country: "日本", admin1: "东京都", latitude: 35.6762, longitude: 139.6503, timezone: "Asia/Tokyo" },
+  { name: "伦敦", country: "英国", latitude: 51.5074, longitude: -0.1278, timezone: "Europe/London" },
+  { name: "纽约", country: "美国", admin1: "纽约州", latitude: 40.7128, longitude: -74.006, timezone: "America/New_York" },
+  { name: "悉尼", country: "澳大利亚", admin1: "新南威尔士州", latitude: -33.8688, longitude: 151.2093, timezone: "Australia/Sydney" }
+];
+
+const DEFAULT_PLACE = {
+    name: '北京', country: '中国', admin1: '北京市',
+    latitude: 39.9042, longitude: 116.4074, timezone: 'Asia/Shanghai'
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+
+  // WMO 天气代码 → 中文描述 + 图标（昼夜两套）
+  const WMO = {
+    0: { label: '晴', icon: '☀️', night: '🌙' },
+    1: { label: '大部晴朗', icon: '🌤️', night: '🌙' },
+    2: { label: '局部多云', icon: '⛅', night: '☁️' },
+    3: { label: '阴', icon: '☁️' },
+    45: { label: '雾', icon: '🌫️' },
+    48: { label: '雾凇', icon: '🌫️' },
+    51: { label: '小毛毛雨', icon: '🌦️' },
+    53: { label: '毛毛雨', icon: '🌦️' },
+    55: { label: '大毛毛雨', icon: '🌦️' },
+    56: { label: '冻毛毛雨', icon: '🌧️' },
+    57: { label: '强冻毛毛雨', icon: '🌧️' },
+    61: { label: '小雨', icon: '🌦️' },
+    63: { label: '中雨', icon: '🌧️' },
+    65: { label: '大雨', icon: '🌧️' },
+    66: { label: '冻雨', icon: '🌧️' },
+    67: { label: '强冻雨', icon: '🌧️' },
+    71: { label: '小雪', icon: '🌨️' },
+    73: { label: '中雪', icon: '🌨️' },
+    75: { label: '大雪', icon: '❄️' },
+    77: { label: '雪粒', icon: '❄️' },
+    80: { label: '阵雨', icon: '🌦️' },
+    81: { label: '强阵雨', icon: '🌧️' },
+    82: { label: '暴雨', icon: '⛈️' },
+    85: { label: '阵雪', icon: '🌨️' },
+    86: { label: '强阵雪', icon: '❄️' },
+    95: { label: '雷阵雨', icon: '⛈️' },
+    96: { label: '雷阵雨伴冰雹', icon: '⛈️' },
+    99: { label: '强雷暴伴冰雹', icon: '⛈️' }
+  };
+
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  // 内置的中国地级市中文索引（data/cn-cities.js 预生成，纯静态部署也保证中文地名）
+  const CN_CITIES = Array.isArray(window.CN_CITIES) ? window.CN_CITIES : [];
+
+  /* ---------------- 状态 ---------------- */
+  const state = {
+    place: null,
+    data: null,        // 最近一次成功返回的预报数据
+    unit: 'c',         // 'c' | 'f'
+    suggestions: [],   // 当前搜索候选
+    activeIndex: -1,
+    seq: 0,            // 预报请求序号，丢弃过期响应
+    searchSeq: 0,      // 搜索请求序号
+    loading: false
+  };
+
+  let searchTimer = null;
+  let searchAbort = null;
+
+  /* ---------------- 小工具 ---------------- */
+  const fmtCoord = (v) => v.toFixed(2);
+
+  function weatherInfo(code, isDay = 1) {
+    const w = WMO[code] || { label: '未知天气', icon: '🌡️' };
+    return { label: w.label, icon: isDay ? w.icon : (w.night || w.icon) };
+  }
+
+  function fmtTemp(c) {
+    if (!Number.isFinite(c)) return '--';
+    const v = state.unit === 'f' ? c * 9 / 5 + 32 : c;
+    return Math.round(v) + '°';
+  }
+
+  function fmtLocalTime(iso) {
+    if (!iso || iso.length < 16) return '--';
+    const [date, time] = iso.split('T');
+    const [, m, d] = date.split('-');
+    return `${Number(m)}/${Number(d)} ${time.slice(0, 5)}`;
+  }
+
+  function fmtClock(iso) {
+    return iso && iso.length >= 16 ? iso.slice(11, 16) : '--:--';
+  }
+
+  function fmtDateShort(dateStr) {
+    const [, m, d] = dateStr.split('-');
+    return `${Number(m)}/${Number(d)}`;
+  }
+
+  function dayLabel(dateStr, index) {
+    if (index === 0) return '今天';
+    if (index === 1) return '明天';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return WEEKDAYS[new Date(y, m - 1, d).getDay()];
+  }
+
+  function parseCoords(raw) {
+    const m = String(raw).match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,，]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+    if (!m) return null;
+    const lat = Number(m[1]);
+    const lon = Number(m[2]);
+    if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return null;
+    return {
+      name: `${fmtCoord(lat)}, ${fmtCoord(lon)}`,
+      country: '', admin1: '',
+      latitude: lat, longitude: lon,
+      timezone: '', isCoord: true
+    };
+  }
+
+  function isPlace(p) {
+    return p && typeof p.name === 'string' && Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
+  }
+
+  function timeoutSignal(ms) {
+    try {
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        return AbortSignal.timeout(ms);
+      }
+    } catch (_) { /* ignore */ }
+    return undefined;
+  }
+
+  /* ---------------- 本地存储 ---------------- */
+  function loadRecent() {
+    try {
+      const list = JSON.parse(localStorage.getItem(LS_RECENT) || '[]');
+      return Array.isArray(list) ? list.filter(isPlace) : [];
+    } catch (_) { return []; }
+  }
+
+  function readLast() {
+    try {
+      const p = JSON.parse(localStorage.getItem(LS_LAST) || 'null');
+      return isPlace(p) ? p : null;
+    } catch (_) { return null; }
+  }
+
+  function saveLast() {
+    try { localStorage.setItem(LS_LAST, JSON.stringify(state.place)); } catch (_) { /* ignore */ }
+  }
+
+  function addRecent(place) {
+    let list = loadRecent();
+    const same = (p) => p.name === place.name &&
+      Math.abs(p.latitude - place.latitude) < 0.001 &&
+      Math.abs(p.longitude - place.longitude) < 0.001;
+    list = list.filter((p) => !same(p));
+    list.unshift(place);
+    list = list.slice(0, MAX_RECENT);
+    try { localStorage.setItem(LS_RECENT, JSON.stringify(list)); } catch (_) { /* ignore */ }
+    renderRecent();
+  }
+
+  /* ---------------- 搜索 ---------------- */
+  function renderSuggestions() {
+    const ul = $('#suggestions');
+    ul.innerHTML = '';
+    if (!state.suggestions.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '没找到，试试输入「纬度,经度」直接查';
+      ul.appendChild(li);
+      ul.hidden = false;
+      return;
+    }
+    state.suggestions.forEach((place, i) => {
+      const li = document.createElement('li');
+      if (i === state.activeIndex) li.classList.add('active');
+      const left = document.createElement('span');
+      left.textContent = place.name;
+      const right = document.createElement('span');
+      right.className = 'sub';
+      const sub = place.isCoord
+        ? '直接查看该坐标'
+        : [place.admin1, place.country].filter(Boolean).join(' · ');
+      right.textContent = sub;
+      li.append(left, right);
+      li.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        choosePlace(place);
+      });
+      ul.appendChild(li);
+    });
+    ul.hidden = false;
+  }
+
+  function hideSuggestions() {
+    $('#suggestions').hidden = true;
+    state.suggestions = [];
+    state.activeIndex = -1;
+  }
+
+  function paintActive() {
+    if (!state.suggestions.length) return;
+    const items = document.querySelectorAll('#suggestions li');
+    items.forEach((li, i) => li.classList.toggle('active', i === state.activeIndex));
+  }
+
+  function toOpenMeteoPlace(r) {
+    if (!r || !Number.isFinite(r.latitude) || !Number.isFinite(r.longitude)) return null;
+    return {
+      name: r.name,
+      country: r.country || '',
+      admin1: r.admin1 || '',
+      latitude: r.latitude,
+      longitude: r.longitude,
+      timezone: r.timezone || '',
+      population: Number(r.population) || 0
+    };
+  }
+
+  const PHOTON_PLACE_TYPES = ['city', 'town', 'village', 'hamlet', 'locality', 'district',
+    'county', 'state', 'region', 'province', 'municipality', 'island', 'islet', 'archipelago', 'country'];
+
+  function fromPhoton(f) {
+    const p = (f && f.properties) || {};
+    const coords = (f && f.geometry && f.geometry.coordinates) || [];
+    const lon = coords[0];
+    const lat = coords[1];
+    if (p.osm_key !== 'place' || !PHOTON_PLACE_TYPES.includes(p.type)) return null;
+    const name = p.name || p.city || p.county || p.state;
+    if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return {
+      name,
+      country: p.country || '',
+      admin1: p.state || p.city || '',
+      latitude: lat,
+      longitude: lon,
+      timezone: ''
+    };
+  }
+
+  function distKm(a, b, c, d) {
+    const R = 6371;
+    const r = Math.PI / 180;
+    const dLat = (c - a) * r;
+    const dLon = (d - b) * r;
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+
+  function concatPlaces(primary, secondary) {
+    const out = [];
+    const seen = new Set();
+    const add = (p) => {
+      const key = p.name + '|' + p.latitude.toFixed(1) + '|' + p.longitude.toFixed(1);
+      if (seen.has(key)) return;
+      const dup = out.find((o) =>
+        (o.name === p.name &&
+          Math.abs(o.latitude - p.latitude) < 0.02 &&
+          Math.abs(o.longitude - p.longitude) < 0.02) ||
+        (distKm(o.latitude, o.longitude, p.latitude, p.longitude) < 2 &&
+          (o.name.includes(p.name) || p.name.includes(o.name))));
+      if (dup) return;
+      seen.add(key);
+      out.push(p);
+    };
+    primary.forEach(add);
+    secondary.forEach(add);
+    return out.slice(0, 10);
+  }
+
+  function mergePlaces(openMeteo, photon, query) {
+    const preferPhoton = /[\u4e00-\u9fff]/.test(query);
+    const primary = preferPhoton ? photon : openMeteo;
+    const secondary = preferPhoton ? openMeteo : photon;
+    return concatPlaces(primary, secondary);
+  }
+
+  async function fetchOpenMeteo(q, signal) {
+    const res = await fetch(
+      GEO_URL + '?name=' + encodeURIComponent(q) + '&count=8&language=zh&format=json',
+      { signal }
+    );
+    if (!res.ok) throw new Error('geocoding ' + res.status);
+    const data = await res.json();
+    return (data.results || []).map(toOpenMeteoPlace).filter(Boolean);
+  }
+
+  async function fetchPhoton(q, signal) {
+    const query = '?q=' + encodeURIComponent(q);
+    let data = null;
+    // 优先走本地代理：服务端固定带中文 Accept-Language，避免浏览器把「山东省」翻成英文；
+    // 纯静态打开（file://）时没有代理，回退直连 OSM。
+    try {
+      const res = await fetch('/api/photon' + query, { signal });
+      if (res.ok) data = await res.json();
+    } catch (_) {
+      data = null;
+    }
+    if (!data) {
+      const res = await fetch(PHOTON_URL + '?q=' + encodeURIComponent(q) + '&limit=10', { signal });
+      if (!res.ok) throw new Error('photon ' + res.status);
+      data = await res.json();
+    }
+    const seen = new Set();
+    return (data.features || [])
+      .map(fromPhoton)
+      .filter(Boolean)
+      .filter((p) => {
+        const key = p.latitude.toFixed(1) + ',' + p.longitude.toFixed(1);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+  }
+
+  function localChinesePlaces(q) {
+    if (!CN_CITIES.length || !/[\u4e00-\u9fff]/.test(q)) return [];
+    const clean = q.replace(/[市州盟区县旗镇乡]$/, '');
+    if (clean.length < 2) return [];
+    const out = [];
+    for (const city of CN_CITIES) {
+      const name = city.n || '';
+      const short = city.q || '';
+      if (!name) continue;
+      const matched = name.includes(q) || name.includes(clean) ||
+        (short && (short.includes(clean) || clean.includes(short)));
+      if (!matched) continue;
+      out.push({
+        name,
+        country: '中国',
+        admin1: city.s || '',
+        latitude: city.lat,
+        longitude: city.lon,
+        timezone: '',
+        population: 0,
+        local: true
+      });
+    }
+    out.sort((a, b) => {
+      const aExact = a.name.startsWith(clean) ? 0 : 1;
+      const bExact = b.name.startsWith(clean) ? 0 : 1;
+      return aExact - bExact || a.name.length - b.name.length;
+    });
+    return out.slice(0, 4);
+  }
+
+  async function searchBoth(q, signal) {
+    const settled = await Promise.allSettled([
+      fetchOpenMeteo(q, signal),
+      fetchPhoton(q, signal)
+    ]);
+    return {
+      om: settled[0].status === 'fulfilled' ? settled[0].value : null,
+      ph: settled[1].status === 'fulfilled' ? settled[1].value : null
+    };
+  }
+
+  async function searchCities(q) {
+    if (searchAbort) searchAbort.abort();
+    searchAbort = new AbortController();
+    const seq = ++state.searchSeq;
+    const signal = searchAbort.signal;
+
+    const isCjk = /[\u4e00-\u9fff]/.test(q);
+    const localPlaces = localChinesePlaces(q);
+    // 中文裸短名（如“大同”“桂林”）：很多地名库只存了“大同市”全称，
+    // 同名小地方会抢在前面，所以并行补查一次「+市」，并把城市全称结果排前面。
+    const bareName = !localPlaces.length && isCjk && q.length >= 2 && q.length <= 6 && !/[市州盟区县旗镇乡]$/.test(q);
+
+    const [base, extra] = await Promise.all([
+      searchBoth(q, signal),
+      bareName ? searchBoth(q + '市', signal) : Promise.resolve(null)
+    ]);
+    if (seq !== state.searchSeq) return;
+
+    if (base.om === null && base.ph === null) {
+      if (!localPlaces.length) {
+        showError('城市搜索失败，请检查网络后重试');
+        return;
+      }
+      state.suggestions = localPlaces;
+      state.activeIndex = 0;
+      renderSuggestions();
+      return;
+    }
+
+    let places = mergePlaces(base.om || [], base.ph || [], q);
+    if (extra) {
+      const cityPlaces = mergePlaces(extra.om || [], extra.ph || [], q + '市');
+      if (cityPlaces.length) places = concatPlaces(cityPlaces, places);
+    }
+    if (localPlaces.length) places = concatPlaces(localPlaces, places);
+
+    // 仍为空时再补「地区 / 盟 / 自治州」后缀（“+市”上一步已试过）
+    if (!places.length && isCjk && q.length >= 2) {
+      for (const suffix of ['地区', '盟', '自治州']) {
+        if (q.endsWith(suffix)) continue;
+        const res = await searchBoth(q + suffix, signal);
+        if (seq !== state.searchSeq) return;
+        if (res.om === null && res.ph === null) continue;
+        places = mergePlaces(res.om || [], res.ph || [], q + suffix);
+        if (places.length) break;
+      }
+    }
+
+    state.suggestions = places;
+    state.activeIndex = places.length ? 0 : -1;
+    renderSuggestions();
+  }
+
+  /* ---------------- 加载天气 ---------------- */
+  async function loadWeather(place) {
+    const seq = ++state.seq;
+    state.loading = true;
+    $('#weather').classList.add('loading');
+
+    const params = new URLSearchParams({
+      latitude: String(place.latitude),
+      longitude: String(place.longitude),
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m',
+      hourly: 'temperature_2m,precipitation_probability,weather_code',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max',
+      timezone: 'auto',
+      forecast_days: '7',
+      wind_speed_unit: 'kmh'
+    });
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(`${FORECAST_URL}?${params.toString()}`, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('forecast ' + res.status);
+      const data = await res.json();
+      if (seq !== state.seq) return;
+
+      state.data = data;
+      state.place = {
+        ...place,
+        timezone: data.timezone || place.timezone || ''
+      };
+      state.loading = false;
+      $('#weather').classList.remove('loading');
+      renderAll();
+      hideError();
+      addRecent(state.place);
+      saveLast();
+    } catch (err) {
+      if (seq !== state.seq) return;
+      state.loading = false;
+      $('#weather').classList.remove('loading');
+      showError(err && err.name === 'AbortError'
+        ? '天气数据请求超时，请检查网络后重试'
+        : '天气加载失败，请检查网络后重试');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function renderAll() {
+    const data = state.data;
+    if (!data) return;
+    $('#weather').hidden = false;
+    renderCurrent(data);
+    drawChart();
+    renderDaily(data);
+    document.title = `${state.place.name} · 全球天气`;
+  }
+
+  function renderCurrent(data) {
+    const cur = data.current || {};
+    const place = state.place || {};
+    const info = weatherInfo(cur.weather_code, cur.is_day);
+
+    $('#placeName').textContent = place.name || '未知地点';
+
+    const parts = [];
+    if (place.country) parts.push(place.country);
+    if (place.admin1 && place.admin1 !== place.name) parts.push(place.admin1);
+    const local = fmtLocalTime(cur.time);
+    if (local !== '--') parts.push(`本地 ${local}`);
+    if (data.timezone_abbreviation) parts.push(data.timezone_abbreviation);
+    if (Number.isFinite(place.latitude) && Number.isFinite(place.longitude)) {
+      parts.push(`${fmtCoord(place.latitude)}°, ${fmtCoord(place.longitude)}°`);
+    }
+    if (Number.isFinite(data.elevation)) parts.push(`海拔 ${Math.round(data.elevation)} m`);
+    $('#placeMeta').textContent = parts.join(' · ');
+
+    $('#currentIcon').textContent = info.icon;
+    $('#currentTemp').textContent = fmtTemp(cur.temperature_2m);
+    $('#currentDesc').textContent = info.label;
+    $('#currentFeels').textContent = `体感 ${fmtTemp(cur.apparent_temperature)}`;
+    $('#metaHumidity').textContent = Number.isFinite(cur.relative_humidity_2m)
+      ? Math.round(cur.relative_humidity_2m) + '%' : '--';
+    $('#metaWind').textContent = Number.isFinite(cur.wind_speed_10m)
+      ? Math.round(cur.wind_speed_10m) + ' km/h' : '--';
+    const precip = Number.isFinite(cur.precipitation) ? cur.precipitation : 0;
+    $('#metaPrecip').textContent = (precip > 0 ? precip.toFixed(1) : '0') + ' mm';
+
+    const daily = data.daily || {};
+    const sun = (daily.sunrise && daily.sunrise[0] ? fmtClock(daily.sunrise[0]) : '--:--') +
+      ' / ' + (daily.sunset && daily.sunset[0] ? fmtClock(daily.sunset[0]) : '--:--');
+    $('#metaSun').textContent = sun;
+  }
+
+  function getHourlySlice() {
+    const data = state.data;
+    if (!data || !data.hourly || !Array.isArray(data.hourly.time)) return null;
+    const hourly = data.hourly;
+    const currentTime = (data.current && data.current.time) || '';
+    const hourKey = currentTime.slice(0, 13);
+    let start = hourly.time.findIndex((t) => t.slice(0, 13) === hourKey);
+    if (start < 0) start = 0;
+    const n = Math.min(24, hourly.time.length - start);
+    return {
+      times: hourly.time.slice(start, start + n),
+      temps: (hourly.temperature_2m || []).slice(start, start + n),
+      probs: (hourly.precipitation_probability || []).slice(start, start + n)
+    };
+  }
+
+  function drawChart() {
+    const data = state.data;
+    const canvas = $('#hourlyChart');
+    const wrap = canvas.parentElement;
+    if (!data || !wrap) return;
+    const W = wrap.clientWidth;
+    const H = wrap.clientHeight;
+    if (W < 10 || H < 10) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const slice = getHourlySlice();
+    if (!slice || slice.temps.length < 2) return;
+
+    const temps = slice.temps.map((t) => (state.unit === 'f' ? t * 9 / 5 + 32 : t));
+    const n = temps.length;
+    let tMin = Math.min(...temps);
+    let tMax = Math.max(...temps);
+    if (tMax - tMin < 4) {
+      const mid = (tMax + tMin) / 2;
+      tMin = mid - 2;
+      tMax = mid + 2;
+    }
+    const span = tMax - tMin || 1;
+
+    const pad = { l: 30, r: 14, t: 20, b: 26 };
+    const plotW = W - pad.l - pad.r;
+    const plotH = H - pad.t - pad.b;
+    const x = (i) => pad.l + (plotW * i) / (n - 1);
+    const yT = (v) => pad.t + ((tMax - v) / span) * plotH;
+
+    // 网格线
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 2; g++) {
+      const y = pad.t + (plotH * g) / 2;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(pad.l + plotW, y);
+      ctx.stroke();
+    }
+
+    // 降水概率柱
+    const barW = Math.max(3, Math.min(10, (plotW / n) * 0.5));
+    ctx.fillStyle = 'rgba(126,240,208,0.16)';
+    slice.probs.forEach((p, i) => {
+      if (!Number.isFinite(p) || p <= 0) return;
+      const h = (p / 100) * plotH * 0.42;
+      const y = pad.t + plotH - h;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x(i) - barW / 2, y, barW, h, 2);
+      } else {
+        ctx.rect(x(i) - barW / 2, y, barW, h);
+      }
+      ctx.fill();
+    });
+
+    // 曲线下方渐变填充
+    const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + plotH);
+    grad.addColorStop(0, 'rgba(90,167,255,0.28)');
+    grad.addColorStop(1, 'rgba(90,167,255,0)');
+    ctx.beginPath();
+    ctx.moveTo(x(0), yT(temps[0]));
+    for (let i = 1; i < n; i++) ctx.lineTo(x(i), yT(temps[i]));
+    ctx.lineTo(x(n - 1), pad.t + plotH);
+    ctx.lineTo(x(0), pad.t + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 温度曲线
+    ctx.beginPath();
+    ctx.moveTo(x(0), yT(temps[0]));
+    for (let i = 1; i < n; i++) ctx.lineTo(x(i), yT(temps[i]));
+    ctx.strokeStyle = '#5aa7ff';
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 当前点
+    ctx.beginPath();
+    ctx.arc(x(0), yT(temps[0]), 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#eaf1ff';
+    ctx.fill();
+    ctx.strokeStyle = '#5aa7ff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 极值标注
+    const maxI = temps.indexOf(Math.max(...temps));
+    const minI = temps.indexOf(Math.min(...temps));
+    ctx.fillStyle = 'rgba(234,241,255,0.85)';
+    ctx.font = '600 10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${Math.round(temps[maxI])}°`, x(maxI), Math.max(pad.t - 6, yT(temps[maxI]) - 6));
+    ctx.fillText(`${Math.round(temps[minI])}°`, x(minI), Math.min(H - 4, yT(temps[minI]) + 14));
+
+    // 时间轴
+    ctx.fillStyle = 'rgba(147,164,196,0.85)';
+    ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    const step = W < 380 ? 5 : 4;
+    for (let i = 0; i < n; i += step) {
+      ctx.fillText(slice.times[i].slice(11, 16), x(i), H - 8);
+    }
+  }
+
+  function renderDaily(data) {
+    const daily = data.daily;
+    if (!daily || !Array.isArray(daily.time)) return;
+    const list = $('#dailyList');
+    list.innerHTML = '';
+
+    const mins = daily.temperature_2m_min || [];
+    const maxs = daily.temperature_2m_max || [];
+    const valid = mins.concat(maxs).filter(Number.isFinite);
+    const wkMin = valid.length ? Math.min(...valid) : 0;
+    const wkMax = valid.length ? Math.max(...valid) : 1;
+    const weekSpan = Math.max(1, wkMax - wkMin);
+
+    daily.time.forEach((date, i) => {
+      const info = weatherInfo(daily.weather_code ? daily.weather_code[i] : 0, 1);
+      const min = mins[i];
+      const max = maxs[i];
+      const prob = daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : null;
+      const rainText = (prob == null || prob <= 0) ? '—' : '💧' + Math.round(prob) + '%';
+      const leftPct = Number.isFinite(min) ? ((min - wkMin) / weekSpan) * 100 : 0;
+      const widthPct = Number.isFinite(min) && Number.isFinite(max)
+        ? Math.max(6, ((max - min) / weekSpan) * 100) : 8;
+
+      const li = document.createElement('li');
+      li.className = 'daily-row';
+      li.innerHTML =
+        '<div class="daily-day">' + dayLabel(date, i) +
+          '<span class="daily-date">' + fmtDateShort(date) + '</span></div>' +
+        '<div class="daily-icon">' + info.icon + '</div>' +
+        '<div class="daily-rain' + (prob == null || prob < 20 ? ' low' : '') + '">' +
+          rainText + '</div>' +
+        '<div class="daily-range">' +
+          '<span class="daily-min">' + fmtTemp(min) + '</span>' +
+          '<span class="range-track"><span class="range-bar" style="left:' + leftPct.toFixed(1) +
+            '%;width:' + widthPct.toFixed(1) + '%"></span></span>' +
+          '<span class="daily-max">' + fmtTemp(max) + '</span>' +
+        '</div>';
+      list.appendChild(li);
+    });
+  }
+
+  /* ---------------- 最近记录 ---------------- */
+  function renderRecent() {
+    const saved = loadRecent();
+    const list = saved.length ? saved : POPULAR;
+    const wrap = $('#recent');
+    wrap.innerHTML = '';
+    if (!list.length) {
+      wrap.hidden = true;
+      return;
+    }
+    list.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'recent-chip';
+      btn.textContent = p.name;
+      btn.title = [p.country, p.admin1].filter(Boolean).join(' · ');
+      btn.addEventListener('click', () => choosePlace(p));
+      wrap.appendChild(btn);
+    });
+    wrap.hidden = false;
+  }
+
+  /* ---------------- 选择地点 ---------------- */
+  function choosePlace(place) {
+    if (!isPlace(place)) return;
+    state.place = place;
+    state.suggestions = [];
+    state.activeIndex = -1;
+    $('#suggestions').hidden = true;
+    const input = $('#searchInput');
+    input.value = '';
+    input.blur();
+    loadWeather(place);
+  }
+
+  /* ---------------- 定位 ---------------- */
+  function useMyLocation() {
+    const btn = $('#geoBtn');
+    if (!navigator.geolocation) {
+      showError('当前浏览器不支持定位，可以直接搜索城市或输入经纬度');
+      return;
+    }
+    btn.classList.add('busy');
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      btn.classList.remove('busy');
+      const latitude = pos.coords.latitude;
+      const longitude = pos.coords.longitude;
+      const place = {
+        name: '当前位置', country: '', admin1: '',
+        latitude, longitude, timezone: ''
+      };
+      try {
+        const res = await fetch(
+          `${REVERSE_URL}?latitude=${latitude}&longitude=${longitude}&localityLanguage=zh`,
+          { signal: timeoutSignal(8000) }
+        );
+        if (res.ok) {
+          const geo = await res.json();
+          const name = geo.city || geo.locality || geo.principalSubdivision;
+          if (name) place.name = name;
+          if (geo.countryName) place.country = geo.countryName;
+          if (geo.principalSubdivision) place.admin1 = geo.principalSubdivision;
+        }
+      } catch (_) { /* 反向地理编码失败就用「当前位置」 */ }
+      choosePlace(place);
+    }, (err) => {
+      btn.classList.remove('busy');
+      const map = { 1: '定位权限被拒绝', 2: '无法获取位置信息', 3: '定位超时' };
+      showError(map[err && err.code] || '定位失败');
+    }, { timeout: 12000, maximumAge: 600000, enableHighAccuracy: false });
+  }
+
+  /* ---------------- 错误提示 ---------------- */
+  function showError(msg) {
+    const el = $('#errorBar');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  function hideError() {
+    $('#errorBar').hidden = true;
+  }
+
+  /* ---------------- 单位切换 ---------------- */
+  function toggleUnit() {
+    state.unit = state.unit === 'c' ? 'f' : 'c';
+    try { localStorage.setItem(LS_UNIT, state.unit); } catch (_) { /* ignore */ }
+    $('#unitToggle').textContent = state.unit === 'c' ? '°C' : '°F';
+    if (state.data) {
+      renderCurrent(state.data);
+      drawChart();
+      renderDaily(state.data);
+    }
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bindEvents() {
+    const input = $('#searchInput');
+
+    input.addEventListener('input', () => {
+      const q = input.value.trim();
+      clearTimeout(searchTimer);
+      if (!q) {
+        hideSuggestions();
+        return;
+      }
+      const coord = parseCoords(q);
+      if (coord) {
+        state.suggestions = [coord];
+        state.activeIndex = 0;
+        renderSuggestions();
+        return;
+      }
+      searchTimer = setTimeout(() => searchCities(q), 280);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!state.suggestions.length) return;
+        e.preventDefault();
+        const len = state.suggestions.length;
+        if (e.key === 'ArrowDown') {
+          state.activeIndex = (state.activeIndex + 1) % len;
+        } else {
+          state.activeIndex = state.activeIndex <= 0 ? len - 1 : state.activeIndex - 1;
+        }
+        paintActive();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const coord = parseCoords(input.value.trim());
+        if (coord) {
+          choosePlace(coord);
+          return;
+        }
+        if (state.suggestions.length) {
+          const p = state.suggestions[state.activeIndex >= 0 ? state.activeIndex : 0];
+          if (p) choosePlace(p);
+        } else if (input.value.trim()) {
+          clearTimeout(searchTimer);
+          searchCities(input.value.trim());
+        }
+      } else if (e.key === 'Escape') {
+        hideSuggestions();
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target;
+      if (target && typeof target.closest === 'function' && target.closest('.search-wrap')) return;
+      hideSuggestions();
+    });
+
+    $('#geoBtn').addEventListener('click', useMyLocation);
+    $('#unitToggle').addEventListener('click', toggleUnit);
+
+    window.addEventListener('resize', () => {
+      if (state.data) drawChart();
+    });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function migrateStorage() {
+    try {
+      if (localStorage.getItem(LS_VERSION) !== '2') {
+        localStorage.removeItem(LS_RECENT);
+        localStorage.removeItem(LS_LAST);
+        localStorage.setItem(LS_VERSION, '2');
+      }
+    } catch (_) { /* ignore */ }
+  }
+
+  function init() {
+    try {
+      const savedUnit = localStorage.getItem(LS_UNIT);
+      state.unit = savedUnit === 'f' ? 'f' : 'c';
+    } catch (_) { /* ignore */ }
+    $('#unitToggle').textContent = state.unit === 'c' ? '°C' : '°F';
+
+    migrateStorage();
+    renderRecent();
+    bindEvents();
+
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => {
+        if (state.data) drawChart();
+      });
+      ro.observe($('#hourlyChart').parentElement);
+    }
+
+    const last = readLast();
+    const initial = last || DEFAULT_PLACE;
+    state.place = initial;
+    loadWeather(initial);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+
+</script>
+</body>
+</html>
